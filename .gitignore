@@ -1,0 +1,16 @@
+.venv/
+.venv-*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ruff_cache/
+.coverage
+build/
+dist/
+.env
+.env.*
+.codex*/
+auth.json
+*.sqlite*
+*.jsonl
+.DS_Store

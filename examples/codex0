@@ -1,0 +1,9 @@
+#!/bin/sh
+export CODEX_HOME="${HOME:?}/.codex0"
+unset CODEX_SQLITE_HOME
+
+if [ "${1-}" = resume-all ]; then
+    shift
+    exec codex-resume-all "$@"
+fi
+exec codex "$@"
