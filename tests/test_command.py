@@ -17,6 +17,8 @@ class CommandTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
+        self.cwd = self.root
+        (self.root / "commands").touch()
         self.home = self.root / "test profile"
         self.home.mkdir()
         self.socket = self.root / "daemon.sock"
@@ -36,6 +38,8 @@ class CommandTests(unittest.TestCase):
         self.loaded = set()
         self.requests = []
         self.user = "current-user"
+        self.next_user = None
+        self.workspace = "workspace"
         self.reject = None
 
     def chat(self, name, source="cli", **extra):
@@ -52,7 +56,11 @@ class CommandTests(unittest.TestCase):
             elif method == "initialized":
                 continue
             elif method == "account/read":
-                response["result"] = {"account": {"type": "chatgpt"}, "userId": self.user}
+                response["result"] = {
+                    "account": {"type": "chatgpt"},
+                    "userId": self.user,
+                    "workspaceRouting": {"chatgptAccountId": self.workspace},
+                }
             elif method == "thread/loaded/list":
                 response["result"] = {"data": sorted(self.loaded)}
             elif method == "thread/resume":
@@ -61,6 +69,8 @@ class CommandTests(unittest.TestCase):
                     response["error"] = {"message": "writer busy"}
                 else:
                     self.loaded.add(sid)
+                    if self.next_user:
+                        self.user = self.next_user
                     ws.send(json.dumps({"method": "thread/started", "params": {}}))
                     response["result"] = {"thread": {"id": sid}}
             else:
@@ -78,7 +88,7 @@ class CommandTests(unittest.TestCase):
             try:
                 result = subprocess.run(
                     [sys.executable, "-I", "-m", "codex_resume_all", *args],
-                    cwd=self.root,
+                    cwd=self.cwd,
                     env=self.env,
                     timeout=12,
                     check=False,
@@ -102,6 +112,7 @@ class CommandTests(unittest.TestCase):
                 self.chat("archived", archived=True),
                 self.chat("temporary", ephemeral=True),
                 self.chat("attached", attachedToThreadId=self.chat1["id"]),
+                self.chat("child", parentThreadId=self.chat2["id"]),
                 self.chat("job", "exec"),
             ]
         )
@@ -135,6 +146,16 @@ class CommandTests(unittest.TestCase):
         self.assertNotIn("thread/resume", [r["method"] for r in self.requests])
         self.assertEqual([c[0] for c in self.commands].count("agents"), 1)
 
+    def test_relative_path_uses_the_same_cli_for_discovery_and_ui(self):
+        self.cwd = self.home
+        self.env["PATH"] = "tools"
+        tools = self.cwd / "tools"
+        tools.mkdir()
+        (self.root / "codex").rename(tools / "codex")
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.commands[-1][0], "agents")
+
     def test_no_interactive_chats_leaves_daemon_and_terminal_alone(self):
         self.history = [self.chat("background", "exec")]
         result = self.invoke()
@@ -149,6 +170,29 @@ class CommandTests(unittest.TestCase):
         self.assertIn("saved login differ", result.stderr)
         self.assertEqual(self.loaded, set())
         self.assertFalse(any(c[0] == "agents" for c in self.commands))
+
+    def test_workspace_change_for_the_same_user_stops_before_resume(self):
+        self.workspace = "other"
+        result = self.invoke()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.loaded, set())
+        self.assertFalse(any(c[0] == "agents" for c in self.commands))
+
+    def test_login_change_while_resuming_prevents_next_batch_and_ui(self):
+        self.next_user = "changed-during-restore"
+        self.history.extend(self.chat(str(n)) for n in range(12))
+        result = self.invoke()
+        self.assertEqual(result.returncode, 1)
+        self.assertLess(len(self.loaded), len(self.history))
+        self.assertFalse(any(c[0] == "agents" for c in self.commands))
+
+    def test_invalid_row_does_not_hide_healthy_chats(self):
+        self.history.insert(0, self.chat("bad id", id="broken"))
+        result = self.invoke()
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(self.loaded, {self.chat1["id"], self.chat2["id"]})
+        self.assertEqual(self.commands[-1][0], "agents")
 
     def test_a_writer_conflict_preserves_the_other_chats(self):
         self.reject = self.chat1["id"]

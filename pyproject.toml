@@ -4,15 +4,20 @@ build-backend = "uv_build"
 
 [project]
 name = "codex-resume-all"
-version = "0.1.0"
+version = "0.2.0"
 description = "Open local Codex chats from multiple accounts in one terminal Command Center."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = ["websockets>=17.4,<18"]
+keywords = ["codex", "cli", "session", "terminal"]
 classifiers = [
     "Environment :: Console",
     "Operating System :: POSIX",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
 ]
 
 [project.scripts]
@@ -20,6 +25,13 @@ codex-resume-all = "codex_resume_all.cli:main"
 
 [project.urls]
 Repository = "https://github.com/dawumnam/codex-resume-all"
+Issues = "https://github.com/dawumnam/codex-resume-all/issues"
+
+[dependency-groups]
+dev = [
+    "ruff==0.17.6",
+    "ty==1.5.0",
+]
 
 [tool.ruff]
 line-length = 100
@@ -28,4 +40,4 @@ line-length = 100
 extend-select = ["I", "B", "UP"]
 
 [tool.uv.build-backend]
-source-include = ["examples/codex0", "tests/**/*.py"]
+source-include = ["examples/codex0", "tests/**/*.py", "scripts/check", "uv.lock"]

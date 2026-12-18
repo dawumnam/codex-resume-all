@@ -15,7 +15,11 @@ def serve(home, history):
         elif method == "initialized":
             continue
         elif method == "account/read":
-            result = {"account": {"type": "chatgpt"}, "userId": "current-user"}
+            result = {
+                "account": {"type": "chatgpt"},
+                "userId": "current-user",
+                "workspaceRouting": {"chatgptAccountId": "workspace"},
+            }
         elif method == "thread/list":
             params = request["params"]
             assert params["currentAccountOnly"] is False
